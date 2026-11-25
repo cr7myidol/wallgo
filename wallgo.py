@@ -70,6 +70,36 @@ def step(i: int, d: str) -> int:
     return i + dr * N + dc
 
 
+# 칸마다 (벽 번호, 이웃 칸) — 가장자리 면은 빠진다. open_/edge 를 부르는 대신 이것을 돈다(탐색 속도).
+ADJ = [[(edge(i, d), step(i, d)) for d in DIRS if edge(i, d) is not None] for i in range(CELLS)]
+_REG: dict[int, list[list[int]]] = {}
+
+
+def regions_of(walls: int) -> list[list[int]]:
+    """벽 상태 → 공간들. 같은 벽 상태는 다시 계산하지 않는다(탐색 중 같은 벽 상태를 여러 번 본다)."""
+    hit = _REG.get(walls)
+    if hit is not None:
+        return hit
+    seen, out = [False] * CELLS, []
+    for i in range(CELLS):
+        if seen[i]:
+            continue
+        seen[i] = True
+        stack, reg = [i], []
+        while stack:
+            x = stack.pop()
+            reg.append(x)
+            for e, y in ADJ[x]:
+                if not (walls >> e) & 1 and not seen[y]:
+                    seen[y] = True
+                    stack.append(y)
+        out.append(reg)
+    if len(_REG) > 200000:
+        _REG.clear()
+    _REG[walls] = out
+    return out
+
+
 @dataclass
 class State:
     players: int
@@ -181,23 +211,7 @@ def place(s: State, cell: int) -> State:
 
 # ── 공간·점수 ──
 def regions(s: State) -> list[list[int]]:
-    seen, out = [False] * CELLS, []
-    for i in range(CELLS):
-        if seen[i]:
-            continue
-        seen[i] = True
-        stack, reg = [i], []
-        while stack:
-            x = stack.pop()
-            reg.append(x)
-            for d in DIRS:
-                if s.open_(x, d):
-                    y = step(x, d)
-                    if not seen[y]:
-                        seen[y] = True
-                        stack.append(y)
-        out.append(reg)
-    return out
+    return regions_of(s.walls)
 
 
 def owners(s: State) -> dict[int, int]:
@@ -254,15 +268,15 @@ def features(s: State) -> list[dict[str, float]]:
         for pl in pls:
             dd = {x: 0 for x in s.pieces[pl] if x in rs}
             q = list(dd)
+            walls = s.walls
             while q:
                 nq = []
                 for x in q:
-                    for d in DIRS:
-                        if s.open_(x, d):
-                            y = step(x, d)
-                            if y not in dd and (y not in occ or own.get(y) == pl):
-                                dd[y] = dd[x] + 1
-                                nq.append(y)
+                    nd = dd[x] + 1
+                    for e, y in ADJ[x]:
+                        if not (walls >> e) & 1 and y not in dd and (y not in occ or own.get(y) == pl):
+                            dd[y] = nd
+                            nq.append(y)
                 q = nq
             dist[pl] = dd
         for x in r:
@@ -275,7 +289,7 @@ def features(s: State) -> list[dict[str, float]]:
                 f[pl]["vor"] += 1 / len(win)
     for pl, ps in enumerate(s.pieces):
         for x in ps:
-            shut = sum(1 for d in DIRS if not s.open_(x, d) or step(x, d) in occ)
+            shut = 4 - sum(1 for e, y in ADJ[x] if not (s.walls >> e) & 1 and y not in occ)
             f[pl]["trap3"] += shut >= 3
             f[pl]["trap2"] += shut == 2
     if W_EVAL.get("mob"):
@@ -351,6 +365,9 @@ def search(s: State, me: int, budget: float = 5.0, beam: int = 14, verbose: bool
         return best
 
     root = ordered(s, ms, True, max(beam * 2, 24))
+    bk = sys.modules.get("book")                    # 수별 승률 책(book.use_book() 으로 켠다) — 많이 둬 본 수는 그 승률을 더한다
+    if bk is not None and bk._BOOK is not None:
+        root = sorted(((v + bk.bonus(s, m), m, c) for v, m, c in root), key=lambda x: -x[0])
     best_m, best_v = root[0][1], root[0][0]
     if root[0][0] >= 1000:                          # 이번 수로 이기며 끝남
         return best_m
@@ -382,6 +399,9 @@ def place_ai(s: State, me: int) -> int:
             continue
         t = place(s, c)
         v = value(t, me)
+        bk = sys.modules.get("book")
+        if bk is not None and bk._BOOK is not None:
+            v += bk.bonus(s, c)
         if t.to_place and t.to_place[0] != me:      # 바로 다음에 남이 놓는 자리까지 본다
             occ2 = t.occ()
             v = min(value(place(t, c2), me) for c2 in range(CELLS) if c2 not in occ2)

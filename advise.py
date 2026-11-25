@@ -7,7 +7,10 @@
 import json
 import sys
 
+import book
 import wallgo as W
+
+book.use_book()
 
 SDIR = {"U": 0, "D": 1, "L": 2, "R": 3}
 INV = {v: k for k, v in SDIR.items()}
@@ -38,15 +41,16 @@ def main():
     q = json.loads(sys.argv[1])
     s = build(q)
     me = PL[q["me"]]
+    seen = book.query(s, 4)                         # 이 국면 수별 승률 + 상대 응수(기보·자가 대국)
     if s.to_place:
-        print(json.dumps({"place": xy(W.place_ai(s, me))}))
+        print(json.dumps({"place": xy(W.place_ai(s, me)), "book": seen}, ensure_ascii=False))
         return
     m = W.search(s, me, q.get("time", 20))
     if m is None:
         print(json.dumps({"pass": True}))
         return
     k, dest, d, _ = m
-    print(json.dumps({"from": xy(s.pieces[me][k]), "to": xy(dest), "dir": SDIR[d], "eval": round(W.value(W.apply(s, m), me), 2)}))
+    print(json.dumps({"from": xy(s.pieces[me][k]), "to": xy(dest), "dir": SDIR[d], "eval": round(W.value(W.apply(s, m), me), 2), "book": seen}, ensure_ascii=False))
 
 
 if __name__ == "__main__":
