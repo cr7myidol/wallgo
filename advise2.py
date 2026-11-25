@@ -21,7 +21,7 @@ def rc(i):
 
 
 def build(q):
-    s = W.State(2, [[], []], 0, q["turn"], [0, 0], [], 0, [[], []], "s")
+    s = W.State(2, [[], []], 0, q["turn"], [0, 0], list(q.get("placing", [])), 0, [[], []], "s")
     for p in q["P"]:
         s.pieces[p["o"]].append(cell(p["r"], p["c"]))
         s.kinds[p["o"]].append(p["k"])
@@ -34,6 +34,9 @@ def main():
     q = json.loads(sys.argv[1])
     s = build(q)
     me = q.get("me", 0)
+    if s.to_place:                                  # 사각말 배치 단계 — placing = 남은 배치 순서(예 [0,1,1,0])
+        print(json.dumps({"place": rc(W.place_ai(s, me))}))
+        return
     m = W.search(s, me, q.get("time", 20))
     if m is None:
         print(json.dumps({"pass": True}))
