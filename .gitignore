@@ -1,0 +1,3 @@
+__pycache__/
+# wallgo.app 에서 받은 남의 기보(플레이어 id 포함) — 저장소에 올리지 않는다. records.py fetch 로 다시 받는다.
+records/
